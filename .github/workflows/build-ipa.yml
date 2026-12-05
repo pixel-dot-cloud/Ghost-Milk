@@ -1,0 +1,42 @@
+name: Build Ghost Milk IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch llama.cpp XCFramework
+        run: sh Scripts/fetch_llama.sh
+
+      - name: Build unsigned device app
+        run: |
+          xcodebuild -project "Ghost Milk.xcodeproj" \
+            -scheme "Ghost Milk" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DD \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP=$(find build/DD/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "App bundle: $APP"
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          cd build/Payload
+          zip -qry ../GhostMilk-unsigned.ipa Payload
+          cd ..
+          mv GhostMilk-unsigned.ipa "$GITHUB_WORKSPACE/GhostMilk-unsigned.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GhostMilk-unsigned-ipa
+          path: GhostMilk-unsigned.ipa

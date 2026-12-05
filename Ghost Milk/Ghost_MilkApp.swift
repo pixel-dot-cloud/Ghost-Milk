@@ -7,9 +7,13 @@ import SwiftUI
 
 @main
 struct Ghost_MilkApp: App {
+    @StateObject private var app = AppController()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
+                .environmentObject(app)
+                .preferredColorScheme(.dark)
         }
     }
 }

@@ -31,8 +31,8 @@ jobs:
           echo "App bundle: $APP"
           mkdir -p build/Payload
           cp -R "$APP" build/Payload/
-          cd build/Payload
-          zip -qry ../GhostMilk-unsigned.ipa .
+          cd build
+          zip -qry "$GITHUB_WORKSPACE/GhostMilk-unsigned.ipa" Payload
           cd ..
           mv GhostMilk-unsigned.ipa "$GITHUB_WORKSPACE/GhostMilk-unsigned.ipa"
 

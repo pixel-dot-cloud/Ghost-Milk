@@ -40,3 +40,12 @@ jobs:
         with:
           name: GhostMilk-unsigned-ipa
           path: GhostMilk-unsigned.ipa
+
+      - name: Publish raw IPA as a release asset (no zip)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ipa --yes --cleanup-tag 2>/dev/null || true
+          gh release create ipa GhostMilk-unsigned.ipa \
+            --title "Ghost Milk unsigned IPA" \
+            --notes "Latest unsigned build. Download GhostMilk-unsigned.ipa directly — no unzip needed. Sign it in SideStore."

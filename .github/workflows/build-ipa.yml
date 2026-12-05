@@ -32,7 +32,7 @@ jobs:
           mkdir -p build/Payload
           cp -R "$APP" build/Payload/
           cd build/Payload
-          zip -qry ../GhostMilk-unsigned.ipa Payload
+          zip -qry ../GhostMilk-unsigned.ipa .
           cd ..
           mv GhostMilk-unsigned.ipa "$GITHUB_WORKSPACE/GhostMilk-unsigned.ipa"
 

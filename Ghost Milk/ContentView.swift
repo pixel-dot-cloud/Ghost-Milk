@@ -42,6 +42,8 @@ final class AppController: ObservableObject {
     }
 }
 
+/// Two pages, not five: chat is the home; the browser is content.
+/// Models, skills, settings and telemetry are in-context sheets.
 struct RootView: View {
     @EnvironmentObject var app: AppController
 
@@ -51,14 +53,6 @@ struct RootView: View {
                 .tabItem { Label("Chat", systemImage: "bubble.left.and.text.bubble.right") }
             BrowserView()
                 .tabItem { Label("Browser", systemImage: "globe") }
-            ModelManagerView()
-                .tabItem { Label("Models", systemImage: "cpu") }
-            SkillsView()
-                .tabItem { Label("Skills", systemImage: "person.crop.circle.badge.questionmark") }
-            TelemetryView()
-                .tabItem { Label("Telemetry", systemImage: "gauge.with.dots.needle.50percent") }
-            SettingsView()
-                .tabItem { Label("Settings", systemImage: "slider.horizontal.3") }
         }
         .tint(Theme.accent)
     }

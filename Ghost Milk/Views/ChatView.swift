@@ -12,13 +12,19 @@ struct ChatView: View {
     @State private var voiceMuted = false
     @StateObject private var speech = SpeechService()
     @State private var voiceFilter = VoiceStreamFilter()
+    @State private var showModels = false
+    @State private var showSkills = false
+    @State private var showTelemetry = false
+    @State private var showSettings = false
+    @State private var showBranches = false
+    @ObservedObject private var hub = TelemetryHub.shared
     @FocusState private var inputFocused: Bool
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if !engineReady { notReadyBanner }
                 messageList
+                if engineReady { telemetryRibbon }
                 inputBar
             }
             .background(Theme.ink)
@@ -26,11 +32,15 @@ struct ChatView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { conversationMenu }
-                ToolbarItem(placement: .principal) { statusDot }
+                ToolbarItem(placement: .principal) { modelPill }
                 ToolbarItem(placement: .topBarTrailing) { muteButton }
-                ToolbarItem(placement: .topBarTrailing) { branchesButton }
                 ToolbarItem(placement: .topBarTrailing) { skillMenu }
             }
+            .sheet(isPresented: $showModels) { ModelManagerView().environmentObject(app) }
+            .sheet(isPresented: $showSkills) { SkillsView().environmentObject(app) }
+            .sheet(isPresented: $showTelemetry) { TelemetryView().environmentObject(app) }
+            .sheet(isPresented: $showSettings) { SettingsView().environmentObject(app) }
+            .navigationDestination(isPresented: $showBranches) { BranchTreeView().environmentObject(app) }
         }
     }
 
@@ -44,58 +54,71 @@ struct ChatView: View {
         app.skillStore.skill(id: app.chatStore.current?.skillID)
     }
 
-    // MARK: - Banner
+    // MARK: - Model pill + telemetry ribbon
 
-    private var notReadyBanner: some View {
+    private var modelPill: some View {
         Button {
-            // Switch to Models tab by tapping the tab bar; simplest is to just try auto-load.
-            Task { await app.tryAutoLoad() }
+            showModels = true
         } label: {
-            HStack(spacing: 10) {
-                Image(systemName: app.engine.state == .loading ? "hourglass" : "exclamationmark.triangle")
-                Text(bannerText)
-                    .font(.footnote)
-                Spacer()
-                if app.engine.state == .empty || app.engine.state == .failed {
-                    Text("Load")
-                        .font(.footnote.bold())
+            HStack(spacing: 6) {
+                if app.settingsStore.settings.webAccessEnabled == true {
+                    Image(systemName: "globe")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.danger)
                 }
+                Circle()
+                    .fill(engineReady ? Theme.accent : Theme.textSecondary)
+                    .frame(width: 7, height: 7)
+                Text(shortModelName)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
             }
-            .padding(12)
-            .background(Theme.card)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Theme.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.cardStroke, lineWidth: 1))
             .foregroundStyle(Theme.textPrimary)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
+        .buttonStyle(.plain)
     }
 
-    private var bannerText: String {
-        switch app.engine.state {
-        case .loading: return "Loading model…" + (app.engine.loadedModelName.map { " (" + $0 + ")" } ?? "")
-        case .failed: return app.engine.loadError ?? "Load failed"
-        case .empty: return "No model loaded — pick one in Models"
-        case .ready: return "Ready (" + (app.engine.loadedModelName ?? "?") + ")"
-        case .generating: return "Generating…"
+    private var shortModelName: String {
+        if app.engine.state == .loading { return "Loading…" }
+        let raw = app.engine.loadedModelName ?? "No model"
+        return raw.hasSuffix(".gguf") ? String(raw.dropLast(5)) : raw
+    }
+
+    private var telemetryRibbon: some View {
+        Button {
+            showTelemetry = true
+        } label: {
+            HStack(spacing: 16) {
+                HStack(spacing: 4) {
+                    Image(systemName: "gauge.with.needle")
+                    Text(String(format: "%.1f tok/s", hub.snapshot.tokensPerSecond))
+                }
+                Text(String(format: "%.1f GB", hub.snapshot.footprintMB / 1024))
+                if hub.snapshot.mtpActive {
+                    Text("MTP \(Int(hub.snapshot.mtpAcceptance * 100))%")
+                        .foregroundStyle(Theme.accent)
+                }
+                Spacer()
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(Theme.ink)
         }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Toolbar pieces
-
-    private var statusDot: some View {
-        HStack(spacing: 6) {
-            if app.settingsStore.settings.webAccessEnabled == true {
-                Image(systemName: "globe")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.danger)
-            }
-            Circle()
-                .fill(engineReady ? Theme.accent : Theme.textSecondary)
-                .frame(width: 7, height: 7)
-            Text(app.engine.state.rawValue)
-                .font(.caption2)
-                .foregroundStyle(Theme.textSecondary)
-        }
-    }
 
     private var conversationMenu: some View {
         Menu {
@@ -104,6 +127,11 @@ struct ChatView: View {
             } label: {
                 Label("New chat", systemImage: "plus")
             }
+            Button {
+                showBranches = true
+            } label: {
+                Label("Branches", systemImage: "arrow.triangle.branch")
+            }
             ForEach(app.chatStore.conversations) { convo in
                 Button {
                     app.chatStore.currentID = convo.id
@@ -111,8 +139,18 @@ struct ChatView: View {
                     Label(convo.title, systemImage: convo.id == app.chatStore.currentID ? "bubble.fill" : "bubble")
                 }
             }
+            Divider()
+            Button {
+                showSkills = true
+            } label: {
+                Label("Skills", systemImage: "person.crop.circle")
+            }
+            Button {
+                showSettings = true
+            } label: {
+                Label("Settings", systemImage: "gearshape")
+            }
             if let current = app.chatStore.current {
-                Divider()
                 Button(role: .destructive) {
                     app.chatStore.delete(current)
                 } label: {
@@ -134,14 +172,6 @@ struct ChatView: View {
         }
     }
 
-    private var branchesButton: some View {
-        NavigationLink {
-            BranchTreeView()
-        } label: {
-            Image(systemName: "arrow.triangle.branch")
-        }
-    }
-
     private var skillMenu: some View {
         Menu {
             ForEach(app.skillStore.skills) { skill in
@@ -153,6 +183,12 @@ struct ChatView: View {
                 } label: {
                     Label(skill.name, systemImage: skill.id == currentSkill.id ? "checkmark" : "person")
                 }
+            }
+            Divider()
+            Button {
+                showSkills = true
+            } label: {
+                Label("Edit skills…", systemImage: "slider.horizontal.3")
             }
         } label: {
             Image(systemName: "person.crop.circle")
@@ -216,6 +252,32 @@ struct ChatView: View {
                 .font(.footnote)
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
+            if app.engine.state != .ready && app.engine.state != .generating {
+                VStack(spacing: 10) {
+                    Text(app.engine.state == .failed
+                         ? (app.engine.loadError ?? "Load failed")
+                         : (app.engine.state == .loading
+                            ? "Loading model…" + (app.engine.loadedModelName.map { " (" + $0 + ")" } ?? "")
+                            : "No model loaded yet"))
+                        .font(.footnote)
+                        .foregroundStyle(app.engine.state == .failed ? Theme.danger : Theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                    if app.engine.state != .loading {
+                        Button {
+                            showModels = true
+                        } label: {
+                            Label("Load a model", systemImage: "cpu")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 10)
+                                .background(Theme.accent.opacity(0.15), in: Capsule())
+                                .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.3), lineWidth: 1))
+                                .foregroundStyle(Theme.accent)
+                        }
+                    }
+                }
+                .padding(.top, 6)
+            }
         }
         .padding(.top, 80)
     }
@@ -259,7 +321,7 @@ struct ChatView: View {
             HStack(alignment: .bottom, spacing: 10) {
                 PhotosPicker(selection: $pickedItem, matching: .images) {
                     Image(systemName: "photo")
-                        .font(.system(size: 20))
+                        .font(.system(size: 19))
                         .foregroundStyle(attachment == nil ? Theme.textSecondary : Theme.accent)
                 }
                 .disabled(streaming)
@@ -267,8 +329,7 @@ struct ChatView: View {
                 TextField("Message", text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($inputFocused)
-                    .padding(12)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.vertical, 7)
                     .foregroundStyle(Theme.textPrimary)
                     .submitLabel(.send)
                     .onSubmit { send() }
@@ -279,7 +340,7 @@ struct ChatView: View {
                         speech.stop()
                     } label: {
                         Image(systemName: "stop.circle.fill")
-                            .font(.system(size: 26))
+                            .font(.system(size: 28))
                             .foregroundStyle(Theme.danger)
                     }
                 } else {
@@ -287,13 +348,18 @@ struct ChatView: View {
                         send()
                     } label: {
                         Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 26))
+                            .font(.system(size: 28))
                             .foregroundStyle(draft.isEmpty && attachment == nil
                                              ? Theme.textSecondary : Theme.accent)
                     }
                     .disabled(draft.isEmpty && attachment == nil || !engineReady)
                 }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Theme.cardStroke, lineWidth: 1))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

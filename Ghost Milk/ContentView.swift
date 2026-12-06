@@ -16,6 +16,16 @@ final class AppController: ObservableObject {
     /// One browser shared by the user and the agent: the agent opens pages in
     /// it, the user watches (and interacts with) the same instance live.
     let browser = BrowserCore()
+    /// Bumped every time the agent opens a page, so the chat can surface the
+    /// shared browser panel on its own.
+    @Published var browserOpenRequest = 0
+
+    init() {
+        browser.onAgentNavigation = { [weak self] in
+            Task { @MainActor in self?.browserOpenRequest += 1 }
+        }
+    }
+
     lazy var registry: ToolRegistry = {
         let registry = ToolRegistry(memory: memory, browser: browser)
         registry.webAccessAllowed = { [weak self] in
@@ -42,18 +52,13 @@ final class AppController: ObservableObject {
     }
 }
 
-/// Two pages, not five: chat is the home; the browser is content.
-/// Models, skills, settings and telemetry are in-context sheets.
+/// Chat is the whole app. The browser is a function of it: a button in the
+/// toolbar, sliding up over the chat — and it slides up on its own when the
+/// agent opens a page.
 struct RootView: View {
     @EnvironmentObject var app: AppController
 
     var body: some View {
-        TabView {
-            ChatView()
-                .tabItem { Label("Chat", systemImage: "bubble.left.and.text.bubble.right") }
-            BrowserView()
-                .tabItem { Label("Browser", systemImage: "globe") }
-        }
-        .tint(Theme.accent)
+        ChatView()
     }
 }

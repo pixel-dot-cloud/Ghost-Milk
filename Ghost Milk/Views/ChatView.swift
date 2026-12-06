@@ -17,6 +17,7 @@ struct ChatView: View {
     @State private var showTelemetry = false
     @State private var showSettings = false
     @State private var showBranches = false
+    @State private var showBrowser = false
     @ObservedObject private var hub = TelemetryHub.shared
     @FocusState private var inputFocused: Bool
 
@@ -33,6 +34,7 @@ struct ChatView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { conversationMenu }
                 ToolbarItem(placement: .principal) { modelPill }
+                ToolbarItem(placement: .topBarTrailing) { browserButton }
                 ToolbarItem(placement: .topBarTrailing) { muteButton }
                 ToolbarItem(placement: .topBarTrailing) { skillMenu }
             }
@@ -41,6 +43,15 @@ struct ChatView: View {
             .sheet(isPresented: $showTelemetry) { TelemetryView().environmentObject(app) }
             .sheet(isPresented: $showSettings) { SettingsView().environmentObject(app) }
             .navigationDestination(isPresented: $showBranches) { BranchTreeView().environmentObject(app) }
+            .sheet(isPresented: $showBrowser) {
+                BrowserView()
+                    .environmentObject(app)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+            .onChange(of: app.browserOpenRequest) { _ in
+                showBrowser = true
+            }
         }
     }
 
@@ -159,6 +170,14 @@ struct ChatView: View {
             }
         } label: {
             Image(systemName: "list.bullet")
+        }
+    }
+
+    private var browserButton: some View {
+        Button {
+            showBrowser = true
+        } label: {
+            Image(systemName: "globe")
         }
     }
 

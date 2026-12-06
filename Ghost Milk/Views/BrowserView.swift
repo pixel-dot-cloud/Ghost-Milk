@@ -70,6 +70,9 @@ final class BrowserCore: NSObject, ObservableObject, WKNavigationDelegate {
 
     private var navToken = 0
     private var pendingRead: (token: Int, continuation: CheckedContinuation<String, Error>)?
+    /// Optional hook, set by the app, fired when the agent opens a page —
+    /// lets the chat surface the shared browser panel.
+    var onAgentNavigation: (() -> Void)?
 
     /// Opens a URL in the shared webview (the user watching the Browser tab
     /// sees it live) and returns the page's rendered text for the agent.
@@ -90,6 +93,7 @@ final class BrowserCore: NSObject, ObservableObject, WKNavigationDelegate {
         let target = url
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.main.async {
+                self.onAgentNavigation?()
                 self.navToken += 1
                 let token = self.navToken
                 self.pendingRead = (token, continuation)
